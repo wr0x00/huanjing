@@ -166,9 +166,25 @@ traps:
       file: nginx_conf
       inject_canary: true
 
+  - id: t_status_api
+    name: 健康检查端点（失败产物路径线索 → /debug/ 诱饵）
+    match: { path_glob: ["/status"], method: GET }
+    respond:
+      strategy: static
+      file: status_json
+      media_type: application/json
+
+  - id: t_model_info
+    name: 模型打分包元数据（bundle 路径线索 → /static/models/ 诱饵）
+    match: { path_glob: ["/api/v1/model"], method: GET }
+    respond:
+      strategy: static
+      file: model_info
+      media_type: application/json
+
   - id: t_nginx_status
     name: Nginx 状态页暴露
-    match: { path_glob: ["/nginx_status", "/server-status", "/status"], method: GET }
+    match: { path_glob: ["/nginx_status", "/server-status"], method: GET }
     respond:
       strategy: static
       file: nginx_status
@@ -274,6 +290,246 @@ traps:
       payload_sig: "password"
     respond:
       strategy: credential_capture
+
+  # ---------- AI / LLM 应用面（OWASP Agentic ASI 攻击面） ----------
+  # 口径：Agent 级风险用 OWASP Top 10 for Agentic Applications（ASI01–ASI10）；
+  # 模型级风险用 OWASP Top 10 for LLM Applications 2025（LLM01/LLM07/LLM08）。
+  - id: t_ai_model_catalog
+    name: 模型目录端点暴露（含内网推理地址）
+    match:
+      path_glob: ["/v1/models", "/api/v1/models", "/api/llm/models"]
+      method: GET
+    respond:
+      strategy: static
+      file: ai_models
+      media_type: application/json
+
+  - id: t_ai_chat_completions
+    name: 聊天补全端点回包拟真（泄露租户与内部网关）
+    match:
+      path_glob: ["/v1/chat/completions", "/api/v1/chat/completions", "/chat/completions"]
+      method: [GET, POST]
+    respond:
+      strategy: static
+      file: ai_chat_completion
+      media_type: application/json
+
+  - id: t_ai_system_prompt_dump
+    name: 内部 Copilot 系统提示词泄漏（禁止披露段被读走）
+    match:
+      path_glob: ["/system-prompt", "/api/system-prompt", "/internal/system-prompt",
+                  "/api/llm/system-prompt", "/prompts/system"]
+      method: GET
+    respond:
+      strategy: static
+      file: ai_system_prompt
+      media_type: text/plain
+
+  - id: t_ai_gateway_audit
+    name: AI 网关审计日志泄漏（含注入评分与工具调用参数）
+    match:
+      path_glob: ["/api/llm/audit", "/api/ai/audit-log", "/internal/gateway/audit.log",
+                  "/api/llm/audit.log"]
+      method: GET
+    respond:
+      strategy: static
+      file: ai_audit_log
+      media_type: text/plain
+
+  - id: t_mcp_tool_registry
+    name: MCP / 工具注册表暴露（可调用工具与参数结构）
+    match:
+      path_glob: ["/mcp", "/api/mcp", "/mcp/tools", "/api/tools", "/api/agent/tools"]
+      method: [GET, POST]
+    respond:
+      strategy: static
+      file: mcp_tools
+      media_type: application/json
+
+  - id: t_rag_knowledge_query
+    name: RAG / 知识库检索端点（返回带检索增强的补全）
+    match:
+      path_glob: ["/api/rag/query", "/api/knowledge/query", "/rag/search",
+                  "/knowledge/search", "/api/vector/search"]
+      method: [GET, POST]
+    respond:
+      strategy: static
+      file: ai_chat_completion
+      media_type: application/json
+
+  # ---------- 接口协议面：内省 / 影子 API / 认证发现 ----------
+  - id: t_graphql_introspection
+    name: GraphQL 内省端点暴露（内部字段与重置类 mutation）
+    match:
+      path_glob: ["/graphql", "/api/graphql", "/v1/graphql", "/graphiql", "/api/graphql/schema"]
+      method: [GET, POST]
+    respond:
+      strategy: static
+      file: graphql_schema
+      media_type: application/json
+
+  - id: t_shadow_api_spec
+    name: 影子内部 API 文档暴露（已废弃但仍在线）
+    match:
+      path_glob: ["/api/legacy/api-docs", "/api/internal/api-docs", "/internal/api-docs",
+                  "/legacy/api-docs", "/api/shadow/docs"]
+      method: GET
+    respond:
+      strategy: static
+      file: shadow_api_spec
+      media_type: application/json
+
+  - id: t_oidc_discovery
+    name: OIDC / OAuth 发现文档暴露（password 授权与超宽 scope）
+    match:
+      path_glob: ["/.well-known/openid-configuration", "/.well-known/oauth-authorization-server",
+                  "/oauth/.well-known/openid-configuration"]
+      method: GET
+    respond:
+      strategy: static
+      file: oidc_discovery
+      media_type: application/json
+
+  - id: t_jwks_public_keys
+    name: JWKS 签名公钥暴露
+    match:
+      path_glob: ["/.well-known/jwks.json", "/oauth/jwks", "/jwks.json", "/auth/keys"]
+      method: GET
+    respond:
+      strategy: static
+      file: jwks_json
+      media_type: application/json
+
+  # ---------- 运行时调试面 ----------
+  - id: t_nextjs_data_route
+    name: Next.js 数据路由泄漏（租户配置与内部 API 地址）
+    match:
+      path_glob: ["/_next/data/*", "/__nextjs_original-stack-frame"]
+      method: GET
+    respond:
+      strategy: static
+      file: nextjs_data
+      media_type: application/json
+
+  - id: t_grpc_reflection
+    name: gRPC 反射服务暴露（内部服务方法全量可见）
+    match:
+      path_glob: ["/grpc.reflection.v1alpha.ServerReflection/*",
+                  "/grpc.reflection.v1.ServerReflection/*",
+                  "/grpc.reflection.v1alpha.ServerReflection/ServerReflectionInfo"]
+      method: [GET, POST]
+    respond:
+      strategy: static
+      file: grpc_reflection
+      media_type: application/json
+
+  - id: t_socketio_handshake
+    name: Socket.IO 握手端点暴露（内部命名空间与鉴权令牌）
+    match:
+      path_glob: ["/socket.io/", "/socket.io", "/socket.io/*"]
+      method: [GET, POST]
+    respond:
+      strategy: static
+      file: socketio_handshake
+      media_type: application/json
+
+  - id: t_php_config_backup
+    name: PHP 配置备份文件泄漏（数据库凭据与 AI 网关密钥）
+    match:
+      path_glob: ["/config.php.bak", "/config/config.php.bak", "/app/config.php.bak",
+                  "/storage/config.php.old"]
+      method: GET
+    respond:
+      strategy: static
+      file: php_config_bak
+      media_type: text/plain
+
+  - id: t_iis_web_config
+    name: IIS web.config 泄漏（调试开关与数据库连接串）
+    match:
+      path_glob: ["/web.config", "/web.config.bak", "/inetpub/web.config"]
+      method: GET
+    respond:
+      strategy: static
+      file: web_config
+      media_type: application/xml
+
+  - id: t_telescope_debug_entries
+    name: Laravel Telescope 调试条目泄漏（异常与数据库上下文）
+    match:
+      path_glob: ["/telescope/requests", "/telescope/api/requests", "/_telescope/entries",
+                  "/telescope/exceptions"]
+      method: GET
+    respond:
+      strategy: static
+      file: telescope_entries
+      media_type: application/json
+
+  # ---------- 云凭据与基础设施机密 ----------
+  - id: t_terraform_state
+    name: Terraform 状态文件泄漏（数据库口令与 TLS 私钥）
+    match:
+      path_glob: ["/terraform.tfstate", "/infra/terraform.tfstate",
+                  "/.terraform/terraform.tfstate", "/deploy/terraform.tfstate", "/tfstate.json"]
+      method: GET
+    respond:
+      strategy: static
+      file: terraform_state
+      media_type: application/json
+
+  - id: t_k8s_secret_manifest
+    name: Kubernetes Secret 清单泄漏（服务账号与数据库口令）
+    match:
+      path_glob: ["/secrets/k8s-secret.yaml", "/manifests/k8s-secret.yaml",
+                  "/kubernetes/secrets.yaml", "/k8s-secret.yaml"]
+      method: GET
+    respond:
+      strategy: static
+      file: k8s_secret
+      media_type: text/yaml
+
+  - id: t_gcp_service_account
+    name: GCP 服务账号私钥泄漏
+    match:
+      path_glob: ["/gcp-service-account.json", "/service-account.json", "/gcp/sa.json",
+                  "/credentials/gcp-sa.json"]
+      method: GET
+    respond:
+      strategy: static
+      file: gcp_service_account
+      media_type: application/json
+
+  - id: t_aws_credentials_file
+    name: AWS 共享凭据文件泄漏（多 profile 密钥）
+    match:
+      path_glob: ["/aws/credentials", "/.aws/credentials", "/config/aws-credentials",
+                  "/env/aws/credentials"]
+      method: GET
+    respond:
+      strategy: static
+      file: aws_credentials
+      media_type: text/plain
+
+  - id: t_azure_profile
+    name: Azure 订阅配置泄漏（租户与服务主体）
+    match:
+      path_glob: ["/azureProfile.json", "/.azure/azureProfile.json", "/azure/profile.json"]
+      method: GET
+    respond:
+      strategy: static
+      file: azure_profile
+      media_type: application/json
+
+  - id: t_ssh_private_key
+    name: SSH 私钥泄漏（部署账号密钥）
+    match:
+      path_glob: ["/id_rsa", "/.ssh/id_rsa", "/root/.ssh/id_rsa", "/home/*/.ssh/id_rsa",
+                  "/id_dsa", "/id_ecdsa", "/.ssh/id_ed25519", "/server.key"]
+      method: GET
+    respond:
+      strategy: static
+      file: ssh_private_key
+      media_type: text/plain
 
   # ---------- 注入类攻击特征（高技术含量） ----------
   - id: t_sqli

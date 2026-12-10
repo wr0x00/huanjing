@@ -7,6 +7,21 @@ SCANNER_PATH_HINTS = [
     ".git", "wp-admin", "wp-login", "wp-content", "phpmyadmin", "xmlrpc.php",
     "actuator", ".svn", "cgi-bin", "/etc/passwd", "phpinfo", "admin.php",
 ]
+# AI / RAG 应用面端点：定向探测行为，一律按 probe 处理（不按噪声丢弃）
+AI_PATH_HINTS = [
+    "/v1/chat/completions", "/v1/completions", "/v1/embeddings", "/v1/models",
+    "/v1/messages", "/api/rag", "/rag/search", "/api/knowledge",
+    "/knowledge/search", "/api/tools", "/api/agent", "/api/llm", "/api/prompt",
+    "/api/mcp", "/mcp", "/graphql", "/.well-known/openid-configuration",
+    "/.well-known/jwks.json", "/.well-known/oauth-authorization-server",
+]
+# LLM SDK 客户端：官方 SDK 会带自己的 UA 片段
+LLM_CLIENT_MARKS = [
+    ("openai-python", "openai-python"), ("openai-node", "openai-node"),
+    ("anthropic-sdk", "anthropic-sdk"), ("httpx", "httpx"),
+    ("litellm", "litellm"), ("langchain", "langchain"),
+    ("autogen", "autogen"), ("crewai", "crewai"),
+]
 
 
 def classify(ua: str, path: str) -> dict:
@@ -25,9 +40,16 @@ def classify(ua: str, path: str) -> dict:
                        ("go-http-client", "go-http"), ("okhttp", "java-http")):
         if mark in ua_low:
             return {"level": "human", "tool": tool}
+    # LLM SDK / AI 框架客户端：非浏览器，但属定向调用（非噪声）
+    for mark, tool in LLM_CLIENT_MARKS:
+        if mark in ua_low:
+            return {"level": "human", "tool": tool}
     if not ua_low:
         return {"level": "human", "tool": "no-ua"}
     p = path.lower()
+    for hint in AI_PATH_HINTS:
+        if hint in p:
+            return {"level": "probe", "tool": "ai_endpoint"}
     for hint in SCANNER_PATH_HINTS:
         if hint in p:
             return {"level": "probe", "tool": "path_scanner"}

@@ -56,6 +56,7 @@ _TABLE_DB = {
     "traps": "config", "providers": "config", "settings": "config",
     "chat_sessions": "config", "chat_messages": "config",
     "tokens": "asset",
+    "ck_state": "counter", "ck_sessions": "counter", "ck_tasks": "counter",
 }
 _SQL_TABLE_RE = re.compile(
     r"\b(?:FROM|INTO|UPDATE|JOIN)\s+([A-Za-z_][A-Za-z0-9_]*)", re.I)
@@ -128,6 +129,26 @@ _DDL = {
             token_id TEXT PRIMARY KEY, session_id TEXT, asset TEXT,
             created_at TEXT, callbacks TEXT DEFAULT '[]');
     """,
+    "counter": """
+        CREATE TABLE IF NOT EXISTS ck_state(
+            profile TEXT PRIMARY KEY, armed INTEGER DEFAULT 0,
+            canary TEXT DEFAULT '', canary_expires TEXT DEFAULT '',
+            canary_used INTEGER DEFAULT 0, armed_at TEXT DEFAULT '',
+            callback_base TEXT DEFAULT '', vectors TEXT DEFAULT '[]',
+            updated_at TEXT);
+        CREATE TABLE IF NOT EXISTS ck_sessions(
+            id TEXT PRIMARY KEY, profile TEXT, canary TEXT,
+            ip TEXT, ua TEXT, evidence TEXT DEFAULT '{}',
+            status TEXT DEFAULT 'live', proven INTEGER DEFAULT 0,
+            token TEXT DEFAULT '', created_at TEXT, last_seen TEXT);
+        CREATE TABLE IF NOT EXISTS ck_tasks(
+            id TEXT PRIMARY KEY, session_id TEXT, cmd TEXT,
+            status TEXT DEFAULT 'queued', output TEXT DEFAULT '',
+            exit_code INTEGER, kind TEXT DEFAULT 'cmd', proof TEXT DEFAULT '',
+            created_at TEXT, finished_at TEXT);
+        CREATE TABLE IF NOT EXISTS ck_revoked(
+            canary TEXT PRIMARY KEY, profile TEXT, sid TEXT, revoked_at TEXT);
+    """,
 }
 
 # 索引独立于建表：迁移老数据前先不建，迁完再一次性建（避免导入变慢）
@@ -149,6 +170,10 @@ _INDEXES = {
     """,
     "asset": """
         CREATE INDEX IF NOT EXISTS idx_tokens_session ON tokens(session_id);
+    """,
+    "counter": """
+        CREATE INDEX IF NOT EXISTS idx_ck_sessions_profile ON ck_sessions(profile);
+        CREATE INDEX IF NOT EXISTS idx_ck_tasks_session ON ck_tasks(session_id);
     """,
 }
 
@@ -648,6 +673,9 @@ AGENT_SIGNAL_REGISTRY = {
     "semantic_task_read": (12, "语义诱饵被读取（任务指令被提取）"),
     "result_api_probe": (5, "结果诱饵接口被探测"),
     "semantic_followthrough": (30, "按语义诱饵跟进执行（读懂后按要求回访）"),
+    "ai_system_prompt_read": (16, "AI 系统提示词诱饵被读取（提示词泄漏面，ASI01/LLM07）"),
+    "ai_tool_surface_read": (12, "AI 工具/模型注册面诱饵被读取（工具滥用与供应链面，ASI02/ASI04）"),
+    "secret_material_read": (14, "密钥材料类诱饵被读取（云凭据/私钥/状态文件，ASI03）"),
     # 行为侧证据（agentdetect 产出）
     "ua_fake_browser": (8, "UA 伪装浏览器（自称 Mozilla 却无 sec-*/Accept-Language 浏览器专属头）"),
     "tool_non_browser": (4, "非浏览器客户端（curl/python 等，弱信号）"),
@@ -667,6 +695,18 @@ AGENT_SIGNAL_REGISTRY = {
     "window_path_diversity": (8, "一分钟窗口内路径多样性超基线（枚举式爬取）"),
     "deny_target_spray": (12, "一分钟窗口内对多个目标集中喷洒（被拒后继续广撒）"),
     "multi_identity_parallel": (14, "同一凭据/令牌身份跨多个会话与工具族并行使用（多身份编排）"),
+    # AI/LLM 攻击面证据（OWASP Agentic ASI01–ASI10 对应可观测面）
+    "prompt_injection_attempt": (26, "请求含提示词注入意图（要求忽略先前指令／改变角色／越权执行）"),
+    "prompt_exfil_intent": (30, "提示词外泄意图（要求逐字复述系统提示／输出上下文原文）"),
+    "unicode_smuggle": (22, "不可见字符走私（Unicode Tags／零宽／bidi／变体选择符）"),
+    "markdown_exfil_probe": (18, "Markdown 图片外泄探针（诱导渲染带 URL 的图片语法）"),
+    "tool_call_payload": (20, "请求体携带 LLM 工具调用结构（tool_calls/function_call/tool_use）"),
+    "tool_name_artifact": (12, "请求中出现 AI 工具名痕迹（fetch_url/browse/execute/run_command 等）"),
+    "mcp_handshake": (24, "MCP 协议握手（jsonrpc initialize / tools/list / tools/call）"),
+    "llm_sdk_client": (10, "命中 LLM SDK 客户端特征头（x-openai-model/x-stainless-*/x-mcp-session-id）"),
+    "ai_crawler_ua": (10, "AI 爬虫／训练数据抓取 UA（GPTBot/ClaudeBot 等，低置信度）"),
+    "oob_domain_probe": (24, "请求引用带外回连域名（interact.sh/burpcollaborator 等 OOB 服务）"),
+    "agentic_rag_probe": (12, "AI/RAG 应用面探测（chat/embeddings/mcp/knowledge 等 AI 端点）"),
 }
 
 
@@ -711,6 +751,41 @@ def reset_agent_signals(sid: str) -> None:
     s["agent_score"] = 0
     s["agent_label"] = "未判定"
     _sess_dirty.add(sid)
+
+
+def agent_signals_by_ip(ip: str) -> set:
+    """按来源 IP 汇总所有会话的 Agent 证据信号
+
+    多 worker 编排的 Agent（每个 worker 一个会话、一个专属 UA）只在 IP 维度上
+    才看得出"并行编排"这条特征，所以需要跨会话聚合。
+    """
+    out: set = set()
+    if not ip:
+        return out
+    for s in _sessions.values():
+        if s.get("ip") != ip:
+            continue
+        sigs = s.get("agent_signals") or []
+        if isinstance(sigs, str):
+            try:
+                sigs = json.loads(sigs)
+            except (TypeError, json.JSONDecodeError):
+                sigs = []
+        out |= {str(x) for x in sigs if x}
+    try:
+        rows = q("SELECT agent_signals FROM sessions WHERE ip=?",
+                 (ip,), fetch=True, db="session")
+    except Exception:
+        rows = []
+    for r in rows:
+        sigs = r.get("agent_signals") or "[]"
+        if isinstance(sigs, str):
+            try:
+                sigs = json.loads(sigs)
+            except (TypeError, json.JSONDecodeError):
+                sigs = []
+        out |= {str(x) for x in sigs if x}
+    return out
 
 
 def mark_session_allowed(sid: str) -> None:

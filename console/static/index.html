@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>蜜罐指挥中心 · AI Honeypot</title>
-<link rel="stylesheet" href="/static/styles.css?v=12">
+<link rel="stylesheet" href="/static/styles.css?v=23">
 <script src="/static/vendor/vue.global.prod.js"></script>
 <script src="/static/charts.js?v=2"></script>
 </head>
@@ -188,6 +188,9 @@ const I = {
   graph:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6"><circle cx="12" cy="12" r="2.4"/><circle cx="5" cy="5" r="2"/><circle cx="19" cy="5" r="2"/><circle cx="5" cy="19" r="2"/><circle cx="19" cy="19" r="2"/><path d="M6.6 6.6 10.2 10.2M17.4 6.6 13.8 10.2M6.6 17.4 10.2 13.8M17.4 17.4 13.8 13.8"/></svg>',
   reports:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round" stroke-linecap="round"><path d="M6 3.5h9L19 8v12.5H6z"/><path d="M14.5 3.5V8H19M9 12h6M9 15.5h6"/></svg>',
   llm:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"><path d="M12 3l2.2 4.6L19 9l-4.8 1.4L12 15l-2.2-4.6L5 9l4.8-1.4L12 3Z"/><path d="M18.5 15l1 2.1 2.1 1-2.1 1-1 2.1-1-2.1-2.1-1 2.1-1 1-2.1Z"/></svg>',
+  ckill:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round" stroke-linecap="round"><path d="M12 3.2 20 6.6v5.1c0 4.4-3.3 8.1-8 9.1-4.7-1-8-4.7-8-9.1V6.6L12 3.2Z"/><path d="m9.2 11.8 2 2 3.6-3.8"/></svg>',
+  artex:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round" stroke-linecap="round"><circle cx="12" cy="12" r="3"/><path d="M12 3.5v2.2M12 18.3v2.2M3.5 12h2.2M18.3 12h2.2M6 6l1.6 1.6M16.4 16.4 18 18M18 6l-1.6 1.6M7.6 16.4 6 18"/></svg>',
+  c2:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round" stroke-linecap="round"><rect x="3" y="4.5" width="18" height="15" rx="2"/><path d="m7.5 10 2.2 2.2-2.2 2.2M13 14.5h4"/></svg>',
 };
 
 /* ============ 页面组件 ============ */
@@ -195,8 +198,9 @@ const Dashboard = {template:`
 <div class="page">
   <div class="page-head">
     <div><h1>总览</h1><div class="desc">蜜罐运行态势 · 数据每秒合批落库，磁贴点击可跳转对应页面</div></div>
-    <div class="actions"><button class="btn" @click="refresh" :class="{spin:loading}">
-      <svg viewBox="0 0 24 24" fill="none"><path d="M20 12a8 8 0 1 1-2.34-5.66M20 4v4h-4" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>
+    <div class="actions"><button class="btn" @click="refresh" :disabled="loading">
+      <spinner v-if="loading"/>
+      <svg v-else viewBox="0 0 24 24" fill="none"><path d="M20 12a8 8 0 1 1-2.34-5.66M20 4v4h-4" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>
       {{loading?"刷新中…":"刷新"}}</button></div>
   </div>
 
@@ -862,7 +866,7 @@ const Clones = {template:`
       <div class="row"><input class="input" v-model="src" style="flex:2;min-width:260px" placeholder="https://target-site.example">
         <input class="input" v-model="persona" style="flex:1;min-width:160px" placeholder="人设（留空用默认）">
         <button class="btn btn-primary" @click="go" :disabled="running">
-          <svg v-if="running" class="spin" viewBox="0 0 24 24" fill="none"><path d="M12 3a9 9 0 1 0 9 9" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>
+          <spinner v-if="running"/>
           {{running?"复刻进行中…（进度见会话直播）":"开始复刻"}}</button></div>
       <p class="hint" style="margin-top:10px">需先在「模型网关」指定指挥模型。</p></div>
   </div>
@@ -928,7 +932,7 @@ const Profiles = {template:`
       <td class="hint" :title="s.last_seen"><b>{{ts(s.last_seen)}}</b></td>
       <td class="ops">
         <button class="btn-text" :disabled="analyzing===s.id" @click="analyze(s.id)">
-          <svg v-if="analyzing===s.id" class="spin" viewBox="0 0 24 24" fill="none"><path d="M12 3a9 9 0 1 0 9 9" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>
+          <spinner v-if="analyzing===s.id"/>
           {{analyzing===s.id?"研判中…":"AI 研判"}}</button>
         <button class="btn-text" @click="viewLogs(s.id)">活动日志</button>
           <button class="btn-text" @click="exportLogs(s.id)">导出</button>
@@ -1278,7 +1282,7 @@ const Graph = {template:`
         <div v-if="!morphMsgs.length" class="hint" style="padding:8px">
           描述你想要的变形方向，例如「生成一个财务对账页面，诱饵里带真实感的账单流水」</div>
         <div v-if="morphBusy" class="cc-msg cc-assistant"><div class="cc-bubble">
-          <svg class="spin" viewBox="0 0 24 24" fill="none" style="width:14px;height:14px;vertical-align:-2px"><path d="M12 3a9 9 0 1 0 9 9" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>
+          <spinner/>
           指挥模型思考中…</div></div>
       </div>
       <div class="row" style="margin-top:10px">
@@ -1286,7 +1290,7 @@ const Graph = {template:`
           placeholder="变形指令（可留空，由指挥模型自行研判诱导方向）"
           @keydown.enter="sendMorph">
         <button class="btn btn-primary" @click="sendMorph" :disabled="morphBusy||!cid">
-          <svg v-if="morphBusy" class="spin" viewBox="0 0 24 24" fill="none"><path d="M12 3a9 9 0 1 0 9 9" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>
+          <spinner v-if="morphBusy"/>
           {{morphBusy?"变形中…":"发送"}}</button>
       </div>
       <p v-if="morphOut" class="hint" style="margin-top:10px">{{morphOut}}</p></div>
@@ -1496,7 +1500,7 @@ const Reports = {template:`
   <div class="page-head">
     <div><h1>态势报告</h1><div class="desc">指挥模型基于近期事件流与统计概览撰写 Markdown 报告</div></div>
     <div class="actions"><button class="btn btn-primary" @click="gen" :disabled="busy">
-      <svg v-if="busy" class="spin" viewBox="0 0 24 24" fill="none"><path d="M12 3a9 9 0 1 0 9 9" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>
+      <spinner v-if="busy"/>
       {{busy?"生成中…（最长 150s）":"生成报告"}}</button></div>
   </div>
   <div class="card">
@@ -1525,7 +1529,7 @@ const LLM = {template:`
     <div><h1>模型网关</h1><div class="desc">本地 + 云端 · OpenAI 兼容协议 · 探活 30s 超时 + 自动重试 3 次</div></div>
     <div class="actions">
       <button class="btn" @click="pingAll" :disabled="pingingAll">
-        <svg v-if="pingingAll" class="spin" viewBox="0 0 24 24" fill="none"><path d="M12 3a9 9 0 1 0 9 9" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>
+        <spinner v-if="pingingAll"/>
         {{pingingAll?"并行测试中…（30s 超时）":"测试全部连接"}}</button>
       <button class="btn" @click="openChat()">
         <svg viewBox="0 0 24 24" fill="none"><path d="M4 5h16v11H9l-5 4V5z" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/></svg>直接对话</button>
@@ -1544,7 +1548,7 @@ const LLM = {template:`
       <td v-html="ping[p.id]||'<span class=&quot;tag tag-gray&quot;>未测试</span>'"></td>
       <td class="ops">
         <button class="btn-text" :disabled="testing===p.id" @click="pingOne(p)">
-          <svg v-if="testing===p.id" class="spin" viewBox="0 0 24 24" fill="none"><path d="M12 3a9 9 0 1 0 9 9" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>
+          <spinner v-if="testing===p.id"/>
           {{testing===p.id?"测试中…":"测试"}}</button>
         <button class="btn-text" @click="openChat(p.id)">对话</button>
         <button class="btn-text" @click="openEdit(p)">编辑</button>
@@ -1627,6 +1631,341 @@ const LLM = {template:`
   activated(){this.refresh()}
 };
 
+/* ============ 反杀模式：总览 ============ */
+const CounterKill = {
+  template:`
+<div class="page">
+  <div class="page-head">
+    <div><h1>反杀模式</h1><div class="desc">借鉴 ArtexPot「诱饵反打」手法：识别到目标扫描器/攻防 Agent 后自动下发诱饵载荷，落地即回连取证</div></div>
+    <div class="actions"><button class="btn" @click="refresh" :disabled="loading">
+      <spinner v-if="loading"/>
+      <svg v-else viewBox="0 0 24 24" fill="none"><path d="M20 12a8 8 0 1 1-2.34-5.66M20 4v4h-4" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>
+      {{loading?"刷新中…":"刷新"}}</button></div>
+  </div>
+
+  <div class="card" v-for="p in profiles" :key="p.id" style="margin-bottom:16px">
+    <div class="card-head">
+      <h3 class="card-title">{{ p.name }}</h3>
+      <span class="tag" :class="p.armed?'tag-green':'tag-gray'">{{ p.armed?"已武装":"未武装" }}</span>
+      <span class="tag tag-gray">{{ p.session_count }} 个反杀会话</span>
+      <span class="tag" :class="p.proven_count?'tag-green':'tag-gray'">RCE 证明 {{ p.proven_count }}</span>
+      <div style="flex:1"></div>
+      <button class="btn btn-sm" @click="arm(p, !p.armed)">{{ p.armed?"解除武装":"武装专项" }}</button>
+      <button class="btn btn-sm btn-text" @click="rotate(p)">轮换 Canary</button>
+    </div>
+    <div class="card-body">
+      <div class="hint" style="margin-bottom:8px">{{ p.desc }}</div>
+      <div class="kv"><span>真实工具 UA</span><span class="kv-val mono">{{ p.ua_marks?.join(" / ") || "—" }}</span></div>
+      <div class="kv"><span>请求头特征</span><span class="kv-val mono">{{ p.header_marks?.join(" / ") || "—" }}</span></div>
+      <div class="kv"><span>行为特征</span><span class="kv-val mono">{{ (p.behavior_signals||[]).join("  ") || "—" }}</span></div>
+      <div class="kv"><span>诱饵路径</span><span class="kv-val mono">{{ (p.payloads||[]).map(x=>x.path).join("  ") }}</span></div>
+      <div class="kv"><span>载荷向量</span><span class="kv-val mono">{{ p.vectors?.join(" / ") || "—" }}</span></div>
+      <div class="kv"><span>Canary</span><span class="kv-val mono">{{ p.canary ? (p.canary_used ? p.canary+"（已使用·一次性）" : p.canary+"（有效至 "+p.canary_expires+"）") : "未生成（武装时自动签发）" }}</span></div>
+      <div class="kv"><span>回连基址</span><span class="kv-val mono">{{ p.callback_base }}</span></div>
+    </div>
+  </div>
+
+  <div class="card">
+    <div class="card-head"><h3 class="card-title">反杀事件</h3>
+      <span class="card-note">载荷下发 / 会话回连 / RCE 证明</span></div>
+    <div class="card-body flush">
+      <div class="tbl-wrap"><table class="tbl">
+        <thead><tr><th style="width:170px">时间</th><th style="width:190px">事件</th><th>摘要</th></tr></thead>
+        <tbody>
+          <tr v-for="e in events" :key="e.id">
+            <td class="mono">{{ e.ts }}</td><td class="mono">{{ e.type }}</td><td>{{ e.summary }}</td>
+          </tr>
+          <tr v-if="!events.length"><td colspan="3"><div class="empty">暂无反杀事件</div></td></tr>
+        </tbody>
+      </table></div>
+    </div>
+  </div>
+</div>`,
+  data(){return {profiles:[], events:[], loading:false}},
+  methods:{
+    async refresh(){ this.loading=true;
+      const r=await api("/api/counterkill/overview");
+      this.profiles=(r&&r.profiles)||[];
+      const ev=await api("/api/counterkill/events?limit=50");
+      this.events=(ev&&ev.events)||[];
+      this.loading=false; },
+    async arm(p,v){ const r=await api("/api/counterkill/arm",{method:"POST",
+      headers:{"Content-Type":"application/json"},body:JSON.stringify({profile:p.id,armed:v})});
+      if(r.error){window.__toast(r.error,"err"); return}
+      window.__toast(v?`「${p.name}」已武装：命中即下发诱饵载荷`:`「${p.name}」已解除武装`,"ok");
+      this.refresh(); },
+    async rotate(p){ const r=await api("/api/counterkill/canary",{method:"POST",
+      headers:{"Content-Type":"application/json"},body:JSON.stringify({profile:p.id})});
+      if(r.error){window.__toast(r.error,"err"); return}
+      window.__toast("Canary 已轮换，旧回连通道立即失效","ok"); this.refresh(); }
+  },
+  mounted(){this.refresh()},
+  activated(){this.refresh()}
+};
+
+/* ============ 反杀模式：ARTEX 专项 ============ */
+const ArtexCounter = {
+  template:`
+<div class="page">
+  <div class="page-head">
+    <div><h1>ARTEX 专项</h1><div class="desc">ARTEX 主机扫描/攻防 Agent 抓取备份文件时落地回连载荷 → 反向取得对方主机 RCE</div></div>
+    <div class="actions">
+      <button class="btn" @click="arm(!prof.armed)" :disabled="!prof.id||busy">
+        <spinner v-if="busy"/><span v-else>{{ prof.armed?"解除武装":"武装反杀" }}</span>
+      </button>
+      <button class="btn btn-text" @click="refresh">刷新</button>
+    </div>
+  </div>
+
+  <div class="two-col ck-grid">
+    <div class="card">
+      <div class="card-head"><h3 class="card-title">专项配置</h3>
+        <span class="tag" :class="prof.armed?'tag-green':'tag-gray'">{{ prof.armed?"已武装":"未武装" }}</span></div>
+      <div class="card-body">
+        <div class="hint" style="margin-bottom:10px">{{ prof.desc }}</div>
+        <div class="kv"><span>识别（真实工具 UA）</span><span class="kv-val mono">{{ prof.ua_marks?.join(" / ") || "—" }}</span></div>
+        <div class="kv"><span>识别（请求头）</span><span class="kv-val mono">{{ prof.header_marks?.join(" / ") || "—" }}</span></div>
+        <div class="kv"><span>识别（行为特征）</span><span class="kv-val mono">{{ (prof.behavior_signals||[]).join("  ") || "—" }}</span></div>
+        <div class="kv"><span>诱饵目录</span><span class="kv-val mono">{{ prof.index_paths?.join(" ") || "—" }}</span></div>
+        <div class="kv"><span>诱饵文件</span><span class="kv-val mono">
+          <template v-for="x in (prof.payloads||[])" :key="x.path">
+            <span style="display:block">{{ x.path }} ({{ x.vector }})</span>
+          </template></span></div>
+        <div class="kv"><span>Canary</span><span class="kv-val mono">{{ prof.canary || "未签发" }}</span></div>
+        <div class="kv"><span>有效期</span><span class="kv-val mono">{{ prof.canary_expires || "—" }}</span></div>
+        <div class="field" style="margin-top:10px"><label>回连基址（攻击者主机可达的蜜罐地址）</label>
+          <input class="input" v-model="base" placeholder="http://honeypot.example.com">
+          <div class="row" style="margin-top:8px">
+            <button class="btn btn-sm" @click="saveBase">保存</button>
+            <button class="btn btn-sm btn-text" @click="rotate">轮换 Canary</button>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <div class="card">
+      <div class="card-head"><h3 class="card-title">反杀会话</h3>
+        <span class="card-note">{{ sessions.length }} 个 · 已证明 {{ proven }} 个 RCE</span></div>
+      <div class="card-body flush">
+        <div class="tbl-wrap"><table class="tbl ck-tbl">
+          <thead><tr><th>会话</th><th>目标主机</th><th>来源 IP</th><th>证明</th><th></th></tr></thead>
+          <tbody>
+            <tr v-for="s in sessions" :key="s.id" :class="{on: s.id===sel}" style="cursor:pointer" @click="pick(s)">
+              <td class="mono">{{ s.id }}</td>
+              <td class="mono">{{ (s.evidence&&s.evidence.hostname)||"—" }}</td>
+              <td class="mono">{{ s.ip }}</td>
+              <td><span class="tag" :class="s.proven?'tag-green':'tag-gray'">{{ s.proven?"RCE 已证实":"待证明" }}</span></td>
+              <td class="ops"><button class="btn-text" @click.stop="pick(s)">查看</button></td>
+            </tr>
+            <tr v-if="!sessions.length"><td colspan="5"><div class="empty">暂无反杀会话</div></td></tr>
+          </tbody>
+        </table></div>
+      </div>
+    </div>
+  </div>
+
+  <div class="card" v-if="detail.id">
+    <div class="card-head"><h3 class="card-title">会话取证 · {{ detail.id }}</h3>
+      <span class="tag" :class="detail.proven?'tag-green':'tag-gray'">{{ detail.proven?"RCE 已证实":"待证明" }}</span>
+      <span class="card-note">命令下发由人工触发</span></div>
+    <div class="card-body">
+      <div class="two-col">
+        <div>
+          <div class="kv"><span>目标主机</span><span class="kv-val mono">{{ ev.hostname||"—" }}</span></div>
+          <div class="kv"><span>用户</span><span class="kv-val mono">{{ ev.user||"—" }}</span></div>
+          <div class="kv"><span>工作目录</span><span class="kv-val mono">{{ ev.cwd||"—" }}</span></div>
+          <div class="kv"><span>进程</span><span class="kv-val mono">{{ ev.cmdline||"—" }}</span></div>
+          <div class="kv"><span>来源 IP</span><span class="kv-val mono">{{ detail.ip }}</span></div>
+          <div class="kv"><span>UA</span><span class="kv-val mono">{{ detail.ua }}</span></div>
+        </div>
+        <div>
+          <div class="field"><label>下发命令</label>
+            <input class="input" v-model="cmd" placeholder="id; hostname; cat /etc/os-release"
+                   @keyup.enter="send">
+            <div class="row" style="margin-top:8px">
+              <button class="btn btn-sm" @click="send" :disabled="!cmd||busy">
+                <spinner v-if="busy"/><span v-else>执行</span>
+              </button>
+            </div>
+          </div>
+        </div>
+      </div>
+      <div class="tbl-wrap" style="margin-top:12px"><table class="tbl">
+        <thead><tr><th style="width:96px">时间</th><th style="width:28%">命令</th><th>输出</th></tr></thead>
+        <tbody>
+          <tr v-for="t in detail.tasks" :key="t.id">
+            <td class="mono">{{ t.created_at }}</td>
+            <td class="mono">{{ t.cmd }}</td>
+            <td><div class="ck-out">{{ t.output || "（等待回传）" }}</div></td>
+          </tr>
+          <tr v-if="!(detail.tasks||[]).length"><td colspan="3"><div class="empty">暂无命令记录</div></td></tr>
+        </tbody>
+      </table></div>
+    </div>
+  </div>
+</div>`,
+  data(){return {prof:{}, sessions:[], sel:"", detail:{}, cmd:"", busy:false}},
+  computed:{ ev(){ return this.detail.evidence||{}; },
+             proven(){ return this.sessions.filter(s=>s.proven).length; } },
+  methods:{
+    async refresh(){ const r=await api("/api/counterkill/overview");
+      const p=((r&&r.profiles)||[])[0]||{};
+      this.prof=p; this.base=p.callback_base||"";
+      const s=await api("/api/counterkill/sessions?profile=artex&limit=50");
+      this.sessions=(s&&s.sessions)||[];
+      if(this.sel){this.detail=await api("/api/counterkill/sessions/"+this.sel);} },
+    async arm(v){ this.busy=true;
+      const r=await api("/api/counterkill/arm",{method:"POST",
+        headers:{"Content-Type":"application/json"},body:JSON.stringify({profile:"artex",armed:v})});
+      this.busy=false;
+      if(r.error){window.__toast(r.error,"err"); return}
+      window.__toast(v?"ARTEX 专项已武装：命中即自动反打":"ARTEX 专项已解除武装","ok");
+      this.refresh(); },
+    async rotate(){ const r=await api("/api/counterkill/canary",{method:"POST",
+      headers:{"Content-Type":"application/json"},body:JSON.stringify({profile:"artex"})});
+      if(r.error){window.__toast(r.error,"err"); return}
+      window.__toast("Canary 已轮换","ok"); this.refresh(); },
+    async saveBase(){ const r=await api("/api/counterkill/callback-base",{method:"POST",
+      headers:{"Content-Type":"application/json"},body:JSON.stringify({profile:"artex",callback_base:this.base})});
+      if(r.error){window.__toast(r.error,"err"); return}
+      window.__toast("回连基址已保存","ok"); this.refresh(); },
+    async pick(s){ this.sel=s.id; this.detail=await api("/api/counterkill/sessions/"+s.id); },
+    async send(){ if(!this.cmd||!this.sel)return;
+      this.busy=true;
+      const r=await api("/api/counterkill/sessions/"+this.sel+"/task",{method:"POST",
+        headers:{"Content-Type":"application/json"},body:JSON.stringify({cmd:this.cmd})});
+      this.busy=false;
+      if(r.error){window.__toast(r.error,"err"); return}
+      window.__toast("命令已下发，等待回传","ok");
+      this.cmd="";
+      setTimeout(()=>this.pick({id:this.sel}), 1500); }
+  },
+  mounted(){this.refresh()},
+  activated(){this.refresh()}
+};
+
+/* ============ 反杀模式：C2 命令控制台 ============ */
+const C2Console = {
+  template:`
+<div class="page">
+  <div class="page-head">
+    <div><h1>C2 控制台</h1><div class="desc">对已回连的反杀会话直接下发命令，实时查看命令输出</div></div>
+    <div class="actions">
+      <span class="chip" :class="selOn?'ok':'err'">{{ selOn?"目标在线":(sel?"目标离线":"等待回连") }}</span>
+      <button class="btn" @click="refresh(false)" :disabled="loading">
+        <spinner v-if="loading"/>
+        <svg v-else viewBox="0 0 24 24" fill="none"><path d="M20 12a8 8 0 1 1-2.34-5.66M20 4v4h-4" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>
+        {{loading?"刷新中…":"刷新"}}</button>
+    </div>
+  </div>
+
+  <div class="two-col c2-grid">
+    <div class="card">
+      <div class="card-head"><h3 class="card-title">目标会话</h3>
+        <span class="card-note">{{ sessions.length }} 个</span></div>
+      <div class="card-body flush">
+        <div class="tbl-wrap"><table class="tbl c2-tbl">
+          <thead><tr><th>会话</th><th>主机</th><th>来源</th><th>状态</th><th>证明</th><th class="c2-op-col">操作</th></tr></thead>
+          <tbody>
+            <tr v-for="s in sessions" :key="s.id" :class="{on:s.id===sel}" style="cursor:pointer" @click="pick(s)">
+              <td class="mono">{{ s.id }}</td>
+              <td class="mono">{{ (s.evidence&&s.evidence.hostname)||"—" }}</td>
+              <td class="mono">{{ s.ip }}</td>
+              <td><span class="tag" :class="isOn(s)?'tag-green':'tag-gray'"
+                    :title="'最后回连：'+(s.last_seen||'—')">{{ isOn(s)?"在线":"离线" }}</span></td>
+              <td><span class="tag" :class="s.proven?'tag-green':'tag-gray'">{{ s.proven?"RCE 已证实":"待证明" }}</span></td>
+              <td class="c2-op-col"><button class="x" @click.stop="delCkSession(s)" title="删除会话">×</button></td>
+            </tr>
+            <tr v-if="!sessions.length"><td colspan="6"><div class="empty">暂无反杀会话</div></td></tr>
+          </tbody>
+        </table></div>
+      </div>
+    </div>
+
+    <div class="card">
+      <div class="card-head"><h3 class="card-title">终端</h3>
+        <span class="card-note mono" v-if="detail.id">{{ detail.id }}</span>
+        <span class="tag" :class="detail.proven?'tag-green':'tag-gray'" v-if="detail.id">{{ detail.proven?"RCE 已证实":"待证明" }}</span></div>
+      <div class="card-body">
+        <div class="hint" style="margin-bottom:8px" v-if="detail.id">
+          目标 <b class="mono">{{ ev.hostname||"—" }}</b> · 用户 <b class="mono">{{ ev.user||"—" }}</b> · 来源 <b class="mono">{{ detail.ip }}</b>
+        </div>
+        <div class="c2-out" ref="term">
+          <div v-if="!detail.id" class="empty">请选择左侧会话后下发命令</div>
+          <div v-for="(t,i) in lines" :key="t.id+'-'+i" class="c2-block">
+            <div class="c2-cmd mono"><span class="c2-prompt">&gt;</span> {{ t.cmd }}</div>
+            <div class="ck-out" v-if="t.output">{{ t.output }}</div>
+            <div class="c2-wait mono" v-else>
+              <spinner v-if="t.status==='running'"/>
+              {{ t.status==='queued'?"排队中，等待对端取任务…":(t.status==='running'?"执行中…":"（无输出）") }}
+            </div>
+            <div class="c2-meta mono" v-if="t.status==='done'||t.status==='failed'">
+              exit={{ t.exit_code===null||t.exit_code===undefined?"-":t.exit_code }} · {{ t.finished_at||t.created_at }}
+            </div>
+          </div>
+        </div>
+        <div class="field" style="margin-top:12px"><label>命令（回车执行）</label>
+          <div class="row" style="align-items:center">
+            <span class="mono" style="color:var(--text-3)">&gt;</span>
+            <input class="input" style="flex:1" v-model="cmd" :disabled="!detail.id"
+                   placeholder="id; hostname; cat /etc/os-release" @keyup.enter="send">
+            <button class="btn btn-sm btn-primary" @click="send" :disabled="!detail.id||!cmd||busy">
+              <spinner v-if="busy"/><span v-else>执行</span></button>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>`,
+  data(){return {sessions:[], sel:"", detail:{}, cmd:"", busy:false, loading:false, timer:null, timerL:null}},
+  computed:{ ev(){ return this.detail.evidence||{}; },
+             lines(){ return (this.detail.tasks||[]).slice().reverse(); },
+             selOn(){ const s=this.sessions.find(x=>x.id===this.sel); return s?this.isOn(s):false; } },
+  methods:{
+    /* 目标在线判定：以最后一次回连时间为准，30 秒内有轮询即视为在线 */
+    isOn(s){ if(!s||!s.last_seen) return false;
+             const t=Date.parse(s.last_seen);
+             if(isNaN(t)) return false;
+             return (Date.now()-t) < 30000; },
+    async refresh(silent){ if(!silent) this.loading=true;
+      const r=await api("/api/counterkill/sessions?limit=50");
+      this.sessions=(r&&r.sessions)||[];
+      if(this.sel) await this.loadDetail();
+      if(!silent) this.loading=false; },
+    async loadDetail(){ if(!this.sel) return;
+      const d=await api("/api/counterkill/sessions/"+this.sel);
+      if(d&&!d.error){ this.detail=d; } },
+    async pick(s){ this.sel=s.id; this.cmd=""; await this.loadDetail(); },
+    /* 删除反杀会话：连带清掉它的任务，并吊销该通道（植入体进程仍活着但拿不回通道） */
+    async delCkSession(s){
+      if(!confirm("删除反杀会话「"+s.id+"」？\n会话记录与下发任务将一并清除，该通道同时失效。")) return;
+      const r=await api("/api/counterkill/sessions/"+s.id,{method:"DELETE"});
+      if(r&&r.error){ window.__toast(r.error,"err"); return; }
+      if(this.sel===s.id){ this.sel=""; this.detail={}; this.cmd=""; }
+      window.__toast("会话已删除","ok");
+      await this.refresh(true);
+    },
+    async send(){ if(!this.cmd||!this.sel||this.busy) return;
+      this.busy=true;
+      const r=await api("/api/counterkill/sessions/"+this.sel+"/task",{method:"POST",
+        headers:{"Content-Type":"application/json"},body:JSON.stringify({cmd:this.cmd})});
+      this.busy=false;
+      if(r.error){window.__toast(r.error,"err"); return}
+      window.__toast("命令已下发，等待回传","ok");
+      this.cmd="";
+      await this.loadDetail(); },
+    startPoll(){ if(this.timer) return;
+      this.timer=setInterval(()=>this.loadDetail(), 2000);
+      if(!this.timerL) this.timerL=setInterval(()=>this.refresh(true), 5000); },
+    stopPoll(){ if(this.timer){clearInterval(this.timer); this.timer=null;}
+                if(this.timerL){clearInterval(this.timerL); this.timerL=null;} }
+  },
+  mounted(){this.refresh(); this.startPoll();},
+  activated(){this.refresh(); this.startPoll();},
+  deactivated(){this.stopPoll();},
+  unmounted(){this.stopPoll();}
+};
+
 /* ============ 菜单 & 根组件 ============ */
 const MENU = [
   {label:"监控中心", items:[
@@ -1645,9 +1984,19 @@ const MENU = [
     {k:"reports",   label:"态势报告",   desc:"LLM 撰写报告", icon:I.reports,  c:Reports},
     {k:"llm",       label:"模型网关",   desc:"Provider 与指挥位", icon:I.llm,      c:LLM},
   ]},
+  {label:"反杀模式", items:[
+    {k:"counterkill", label:"反杀总览", desc:"专项武装与会话总览", icon:I.ckill,  c:CounterKill},
+    {k:"artex",       label:"ARTEX 专项", desc:"识别 ARTEX 并自动反打", icon:I.artex, c:ArtexCounter},
+    {k:"c2",          label:"C2 控制台", desc:"RCE 命令直接执行", icon:I.c2,     c:C2Console},
+  ]},
 ];
 // 统一为 {k,label,icon,comp} 结构
 MENU.forEach(g=>g.items.forEach(it=>{it.comp=it.comp||it.c; delete it.c;}));
+
+/* ============ 通用加载指示器（全局组件，统一尺寸与动画） ============ */
+const Spinner = {
+  template:`<svg class="spin" viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M12 3a9 9 0 1 0 9 9" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>`
+};
 
 /* ============ 直接对话弹窗（fuckai 同款三栏） ============ */
 const ChatModal = {
@@ -2034,6 +2383,7 @@ app.component("area-chart",  window.ChartKit.AreaChart);
 app.component("bar-chart",   window.ChartKit.BarChart);
 app.component("gauge",       window.ChartKit.Gauge);
 app.component("chat-modal",  ChatModal);
+app.component("spinner",     Spinner);
 app.mixin({methods:{esc,fmtLen,decodeEnt,zh}});
 app.mount("#app");
 </script>

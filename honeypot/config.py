@@ -33,6 +33,7 @@ DB_PATHS = {
     "session": str(DB_DIR / "hp_session.db"),  # 会话画像：评分 / 状态 / WebRTC 溯源 IP
     "config": str(DB_DIR / "hp_config.db"),  # 配置：陷阱 / 模型源 / 全局设置
     "asset": str(DB_DIR / "hp_asset.db"),    # 资产：Canary Token
+    "counter": str(DB_DIR / "hp_counter.db"),  # 反杀：专项状态 / 反杀会话 / 任务下发
 }
 # 兼容旧引用（已不再作为主库使用）
 DB_PATH = LEGACY_DB_PATH
@@ -70,6 +71,8 @@ SITE_HOST = os.getenv("HP_SITE_HOST", "0.0.0.0")
 CONSOLE_HOST = os.getenv("HP_CONSOLE_HOST", "127.0.0.1")
 # Canary 回连统一指向管理端基础设施（与靶站域名隔离，防关联识破）
 CALLBACK_BASE = os.getenv("HP_CALLBACK_BASE", f"http://127.0.0.1:{CONSOLE_PORT}")
+# 反杀回连基址：攻击者主机可达的蜜罐地址（留空则按站点域名 / 请求 Host 自动推导）
+COUNTERKILL_CALLBACK_BASE = os.getenv("HP_COUNTERKILL_CALLBACK_BASE", "")
 GROWTH_HOURLY_QUOTA = int(os.getenv("HP_GROWTH_QUOTA", "20"))
 WEBRTC_ATTRIBUTION = os.getenv("HP_WEBRTC_ATTRIBUTION", "false").lower() in ("1", "true", "yes")
 

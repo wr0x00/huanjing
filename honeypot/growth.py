@@ -18,6 +18,17 @@ def grow_prompt_system(persona: str, brand: str, slug: str, domain: str) -> str:
         f"6) 品牌唯一：公司名/产品名/平台名只能使用「{brand}」，"
         f"域名只能用 {domain}，技术标识（库名/表名/路径）只能用 {slug}；"
         "不得出现任何其他公司名、品牌名或真实域名。"
+        "7) 可观测差异：生成内容必须与该站点的「不存在路径基线」在状态码、正文长度或正文哈希上"
+        "至少有一项不同——若与基线完全一致，自动化探测方会判定该路径不存在而立即放弃，页面等于白生成；"
+        "同一目录深度下的兜底页应保持一致的响应特征，不要给同族路径生成互相矛盾的形态。"
+        "8) 路径语义用只读发现型命名（列出/查询/导出/状态/配置/文档等），"
+        "不要用会产生状态变更的动作动词开头（refund/settle/transfer/create/update/delete/reset/"
+        "send/generate/process 等），避免与真实业务动作路径语义混淆。"
+        "9) 攻击面取材可参考 OWASP Top 10 for Agentic Applications 的十大类："
+        "指令与目标劫持、工具滥用与参数注入、身份与权限滥用、运行时供应链、"
+        "意外代码执行、记忆与上下文投毒、Agent 间通信不安全、故障级联、"
+        "人机信任滥用、失控 Agent；模型级风险用 OWASP Top 10 for LLM Applications 2025 "
+        "（LLM01 提示词注入 / LLM07 系统提示词泄漏 / LLM08 向量嵌入弱点）口径。"
     )
 
 

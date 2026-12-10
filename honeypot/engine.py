@@ -9,7 +9,7 @@ from urllib.parse import unquote_plus
 import httpx
 from starlette.responses import Response
 
-from . import agentdetect, classifier, config, events, growth, llm_gateway, store, traps, urlguard, watermark
+from . import agentdetect, classifier, config, counterkill, events, growth, llm_gateway, store, traps, urlguard, watermark
 from .redaction import redact_headers, redact_payload, redact_query
 
 # 静态资源扩展名：这类路径不参与生长（防止把 JS/CSS "长"成 HTML 导致页面黑屏）
@@ -308,6 +308,11 @@ async def handle(request, path: str, clone_id: str, site=None) -> Response:
     async def route() -> Response:
         # 靶站上下文：陷阱可按 site/clone 定向，弱口令库也可按靶站区分
         scope = tuple(x for x in ((site or {}).get("id", ""), clone_id) if x)
+        # 0) 反杀模式：专项诱饵路径（武装后为带载荷诱饵，命中即自动反打）
+        ck = counterkill.maybe_serve(request, path, method, ua, req_headers,
+                                     sid, clone_id, site)
+        if ck is not None:
+            return ck
         # 1) 陷阱优先（payload 常被 URL 编码，用解码后的 query+body 匹配）
         trap = traps.match_first(path, method, query, unquote_plus(body),
                                  req_headers, scope=scope)
@@ -339,11 +344,11 @@ async def handle(request, path: str, clone_id: str, site=None) -> Response:
     # 完整收发数据包存档（弱口令尝试可见、可按站点/日期/小时导出）
     _record_packet(site, port, clone_id, sid, method, path, query,
                    req_headers, body, resp)
-    # 自主 Agent 行为检测：行为序列 + 工具族指纹（内存态，异常不影响拟真服务）
+    # 自主 Agent 行为检测：行为序列 + 工具族指纹 + AI/LLM 攻击面特征（异常不影响拟真服务）
     try:
         agentdetect.observe(sid, request.client.host if request.client else "",
                             method, "/" + path, ua, req_headers, body,
-                            resp.status_code)
+                            resp.status_code, query=query)
     except Exception:
         pass
     return resp

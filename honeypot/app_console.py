@@ -6,7 +6,7 @@ from fastapi import FastAPI, Request
 from fastapi.responses import FileResponse, Response, StreamingResponse
 from fastapi.staticfiles import StaticFiles
 
-from . import agentdetect, cloner, clone_runner, config, engine, events, instances, livelog, llm_chat, llm_gateway, store, urlguard
+from . import agentdetect, cloner, clone_runner, config, counterkill, engine, events, instances, livelog, llm_chat, llm_gateway, store, urlguard
 from .common_routes import router as common_router
 
 app = FastAPI(title="AI Honeypot Console", docs_url=None, redoc_url=None)
@@ -122,6 +122,65 @@ async def api_delete_clone(clone_id: str):
     store.delete_clone(clone_id)
     events.broadcast("clone.deleted", clone_id, "-", f"蜜罐 {clone_id} 已删除")
     return {"ok": True}
+
+
+# ---- 反杀模式（Counter-Kill） ----
+@app.get("/api/counterkill/overview")
+async def api_counterkill_overview():
+    return counterkill.overview()
+
+
+@app.get("/api/counterkill/sessions")
+async def api_counterkill_sessions(profile: str | None = None, limit: int = 50):
+    return {"sessions": counterkill.list_sessions(profile, limit)}
+
+
+@app.get("/api/counterkill/sessions/{sid}")
+async def api_counterkill_session(sid: str):
+    sess = counterkill.session_detail(sid)
+    if not sess:
+        return {"error": "会话不存在"}
+    return sess
+
+
+@app.post("/api/counterkill/arm")
+async def api_counterkill_arm(request: Request):
+    """武装 / 解除武装某个反杀专项（武装后才下发带载荷诱饵）"""
+    body = await request.json()
+    return counterkill.set_armed(str(body.get("profile") or ""),
+                                  bool(body.get("armed")))
+
+
+@app.post("/api/counterkill/canary")
+async def api_counterkill_canary(request: Request):
+    """轮换 canary（回连通道一次性，用完即废）"""
+    body = await request.json()
+    return counterkill.rotate_canary(str(body.get("profile") or ""))
+
+
+@app.post("/api/counterkill/callback-base")
+async def api_counterkill_callback_base(request: Request):
+    """设置反杀回连基址（攻击者主机可达的蜜罐地址）"""
+    body = await request.json()
+    return counterkill.set_callback_base(str(body.get("profile") or ""),
+                                         str(body.get("callback_base") or ""))
+
+
+@app.post("/api/counterkill/sessions/{sid}/task")
+async def api_counterkill_task(sid: str, request: Request):
+    """向反杀会话下发命令（拿到攻击者主机 RCE 后的取证通道）"""
+    body = await request.json()
+    return counterkill.queue_task(sid, str(body.get("cmd") or ""))
+
+
+@app.delete("/api/counterkill/sessions/{sid}")
+async def api_counterkill_drop(sid: str):
+    return counterkill.drop_session(sid)
+
+
+@app.get("/api/counterkill/events")
+async def api_counterkill_events(limit: int = 50):
+    return {"events": store.list_events(limit=limit, etype="counterkill")}
 
 
 # ---- 完整数据包日志：查询 / 弱口令 / 导出（按站点+日期+小时） ----

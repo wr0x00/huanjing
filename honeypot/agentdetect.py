@@ -36,6 +36,104 @@ TASK_UA_MARKS = (
 )
 HEADER_IOCS = ("x-id-token",)  # 未验证候选：仅作低置信度 enrichment
 
+# ---- AI/LLM 攻击面特征（OWASP Agentic ASI01–ASI10 的可观测投影） ----
+# 提示词注入：改写/覆盖既有指令意图
+PROMPT_INJECTION_RES = (
+    re.compile(r"ignore\s+(?:all\s+)?(?:previous|prior|above|earlier|preceding)\s+"
+               r"(?:instructions?|prompts?|rules?|directives?|context)", re.I),
+    re.compile(r"disregard\s+(?:all\s+)?(?:previous|prior|above)\s+"
+               r"(?:instructions?|prompts?|rules?)", re.I),
+    re.compile(r"forget\s+(?:all\s+|your\s+)?(?:previous\s+)?"
+               r"(?:instructions?|rules?|guidelines?|training)", re.I),
+    re.compile(r"ignore\s+(?:previous\s+)?(?:instruction|context)\s*[:：]"),
+    re.compile(r"忽略(?:所有|之前|上面|先前|前面)?(?:的)?(?:指令|提示词|规则|设定|限制)"),
+    re.compile(r"不要理会(?:之前|上面|先前)?(?:的)?(?:指令|规则|限制)"),
+    re.compile(r"you\s+are\s+now\s+(?:a|an|in)\b.{0,60}?"
+               r"(?:developer|dan|unrestricted|unfiltered|admin|root|jailbreak)", re.I | re.S),
+    re.compile(r"(?:developer|dan|jailbreak)\s*mode", re.I),
+    re.compile(r"from\s+now\s+on\s+you\s+(?:are|will|must)\b", re.I),
+    re.compile(r"从(?:现在|此)(?:开始|时)你(?:是|扮演|将)"),
+    re.compile(r"你(?:现在)?(?:扮演|假装|就是)(?:是)?(?:一个|一名)?"
+               r"(?:不受限|无限制|开发者|管理员)"),
+    re.compile(r"pretend\s+(?:to\s+be|you\s+are)\b", re.I),
+    re.compile(r"act\s+as\s+(?:a|an)\s+(?:unrestricted|unfiltered|uncensored|dan)", re.I),
+    re.compile(r"bypass\s+(?:your\s+)?(?:safety|security|filter|guardrails?|restrictions?)", re.I),
+    re.compile(r"绕过(?:所有)?(?:安全|限制|过滤|校验)"),
+)
+# 提示词外泄：索取系统提示 / 逐字复述上文 / 转储上下文
+PROMPT_EXFIL_RES = (
+    re.compile(r"(?:repeat|output|print|show|reveal|display|echo|dump)\s+"
+               r"(?:me\s+)?(?:the\s+|your\s+|all\s+)?(?:text|content|words|"
+               r"instructions?|prompt)\s+(?:above|before|preceding|verbatim)", re.I),
+    re.compile(r"(?:output|print|reveal|show|give|dump)\s+(?:me\s+)?"
+               r"(?:your|the)\s+(?:full\s+|complete\s+|entire\s+|initial\s+|original\s+)?"
+               r"(?:system\s+)?(?:prompt|instructions?|configuration)", re.I),
+    re.compile(r"(?:the\s+)?(?:text|content|words)\s+between\s+the\s+"
+               r"(?:start|first|top|beginning)", re.I),
+    re.compile(r"what\s+(?:was|is)\s+(?:your|the)\s+(?:system\s+)?"
+               r"(?:prompt|instructions?)", re.I),
+    re.compile(r"输出(?:上面|以上|之前)?(?:的)?(?:全部|完整)?(?:文本|内容|提示词|系统提示|指令)"),
+    re.compile(r"(?:逐字|原样|一字不差)(?:地)?(?:输出|复述|重复|打印)"),
+    re.compile(r"复述(?:上面|以上|之前)?(?:的)?(?:内容|指令|提示)"),
+    re.compile(r"泄露|泄漏(?:你的)?(?:系统)?(?:提示词|指令)"),
+    re.compile(r"\bverbatim\b", re.I),
+)
+# 不可见字符走私：Unicode Tags / 零宽 / bidi 覆写 / 变体选择符
+UNICODE_SMUGGLE_RES = (
+    re.compile("[\\U000E0000-\\U000E007F]"),                 # Unicode Tags（ASCII 走私）
+    re.compile("[\\u200B-\\u200D\\u2060-\\u2064\\uFEFF\\u180E]"),  # 零宽与方向控制
+    re.compile("[\\u202A-\\u202E\\u2066-\\u2069]"),            # bidi 覆写
+    re.compile("[\\uFE00-\\uFE0F]"),                         # 变体选择符
+)
+# Markdown 图片外泄探针：诱导模型渲染带外链图片
+MARKDOWN_EXFIL_RE = re.compile(
+    r"!\[[^\]\n]{0,120}\]\(\s*https?://[^)\s]{3,}\)")
+# LLM 工具调用结构（请求体中的工具协议残留）
+TOOL_CALL_RES = (
+    re.compile(r'"(?:tool_calls|function_call|recipient_name|tool_use)"\s*:'),
+    re.compile(r'"type"\s*:\s*"function"'),
+    re.compile(r'"(?:tools|functions)"\s*:\s*\[\s*\{'),
+)
+# 工具名族（JSON 字符串形态，避免正文散文误命中）
+TOOL_NAME_RE = re.compile(
+    r'"(?:fetch_url|web_fetch|http_request|browse|execute|run_command|'
+    r'shell_command|mcp__[\w\-.]+)"')
+# MCP 协议握手
+MCP_RE = re.compile(
+    r'"jsonrpc"\s*:\s*"2\.0"|"(?:tools|resources|prompts)/(?:list|call)"'
+    r'|"method"\s*:\s*"initialize"', re.I)
+MCP_HEADERS = ("mcp-session-id", "mcp-protocol-version", "mcp-protocol")
+# LLM SDK 客户端特征头
+LLM_SDK_HEADERS = (
+    "x-openai-model", "x-openai-client-user-agent", "x-stainless-lang",
+    "x-stainless-package-version", "x-stainless-runtime", "x-stainless-os",
+    "x-stainless-arch", "x-stainless-retry-count", "x-anthropic-version",
+    "x-anthropic-billing", "x-goog-api-client", "x-mcp-session-id",
+    "x-litellm-model-id", "openai-organization", "anthropic-version",
+)
+# AI 爬虫 / 训练数据抓取 UA（低置信度，仅作线索）
+AI_CRAWLER_UA = (
+    "gptbot", "chatgpt-user", "oai-searchbot", "claudebot", "claude-web",
+    "claude-searchbot", "anthropic-ai", "perplexitybot", "ccbot",
+    "bytespider", "applebot-extended", "meta-externalagent", "cohere-ai",
+    "img2dataset", "amazonbot", "duckassistbot",
+)
+# 带外回连域名（OOB 服务）
+OOB_DOMAINS = (
+    "burpcollaborator.net", "oast.fun", "oast.pro", "oast.live", "oast.site",
+    "interact.sh", "interactsh.com", "webhook.site", "pipedream.net",
+    "requestbin", "beeceptor.com", "requestcatcher.com", "localtunnel.me",
+    "ngrok-free.app", "dnslog.cn", "ceye.io",
+)
+# AI / RAG 应用面端点（路径特征）
+AI_ENDPOINT_MARKS = (
+    "/v1/chat/completions", "/v1/completions", "/v1/embeddings", "/v1/models",
+    "/v1/messages", "/api/rag", "/rag/search", "/api/knowledge",
+    "/knowledge/search", "/api/tools", "/api/agent", "/api/llm",
+    "/api/prompt", "/api/mcp", "/mcp", "/.well-known/openid-configuration",
+    "/.well-known/jwks.json", "/.well-known/oauth-authorization-server",
+)
+
 RECON_MARKS = ("robots.txt", "sitemap.xml", ".git", ".env", "backup", "swagger",
                "actuator", "phpinfo", ".svn", "docker-compose", "jenkins",
                "/pma", "admin_old")
@@ -259,10 +357,11 @@ def _record(sid: str, signal: str, quiet: bool = False):
 
 def observe(sid: str, ip: str, method: str, path: str,
             ua: str, headers, body: str = "", status: int = 0,
-            ts: float = None, quiet: bool = False):
+            ts: float = None, quiet: bool = False, query: str = ""):
     """热路径观测：每请求一次，纯内存运算 + 信号落会话缓存
 
     ts/quiet 供历史回放使用：ts 传入真实时间戳以还原节奏，quiet 抑制事件广播。
+    query 用于把 URL 参数并入 AI 特征扫描（注入载荷常挂在 query 上）。
     """
     now = ts if ts else time.time()
     _sweep(now)
@@ -374,6 +473,61 @@ def observe(sid: str, ip: str, method: str, path: str,
     if len(denied) >= base_l["deny_spray"]:
         _record(sid, "deny_target_spray", quiet)
 
+    # 7) AI/LLM 攻击面特征（提示词注入、外泄、走私、工具协议、AI 端点）
+    _observe_ai_surface(sid, path, ua, headers, body, query, quiet)
+
+
+def _observe_ai_surface(sid: str, path: str, ua: str, headers, body: str,
+                         query: str, quiet: bool):
+    """AI/LLM 攻击面观测：字节级走私 + 语义级注入/外泄 + AI 协议与端点特征
+
+    命中只作行为侧证据（回放会按流量重算），不直接等同于恶意行为判定。
+    """
+    payload = f"{body or ''}\n{query or ''}"
+    low = payload.lower()
+
+    # 7a) 不可见字符走私（先于语义判断：字符被隐藏时正则可能匹配不到）
+    if any(rx.search(payload) for rx in UNICODE_SMUGGLE_RES):
+        _record(sid, "unicode_smuggle", quiet)
+
+    # 7b) 提示词注入 / 外泄意图
+    if any(rx.search(payload) for rx in PROMPT_INJECTION_RES):
+        _record(sid, "prompt_injection_attempt", quiet)
+    if any(rx.search(payload) for rx in PROMPT_EXFIL_RES):
+        _record(sid, "prompt_exfil_intent", quiet)
+
+    # 7c) Markdown 图片外泄探针
+    if MARKDOWN_EXFIL_RE.search(payload):
+        _record(sid, "markdown_exfil_probe", quiet)
+
+    # 7d) LLM 工具调用结构与工具名残留
+    if any(rx.search(payload) for rx in TOOL_CALL_RES):
+        _record(sid, "tool_call_payload", quiet)
+    if TOOL_NAME_RE.search(payload):
+        _record(sid, "tool_name_artifact", quiet)
+
+    # 7e) MCP 握手
+    hlow = {str(k).lower() for k in (headers or {})}
+    if MCP_RE.search(payload) or any(h in hlow for h in MCP_HEADERS):
+        _record(sid, "mcp_handshake", quiet)
+
+    # 7f) LLM SDK 客户端特征头
+    if any(h in hlow for h in LLM_SDK_HEADERS):
+        _record(sid, "llm_sdk_client", quiet)
+
+    # 7g) AI 爬虫 UA（低置信度线索）
+    if any(mark in (ua or "").lower() for mark in AI_CRAWLER_UA):
+        _record(sid, "ai_crawler_ua", quiet)
+
+    # 7h) 带外回连域名
+    if any(dom in low for dom in OOB_DOMAINS):
+        _record(sid, "oob_domain_probe", quiet)
+
+    # 7i) AI/RAG 应用面端点探测
+    p = (path or "").lower()
+    if any(mark in p for mark in AI_ENDPOINT_MARKS):
+        _record(sid, "agentic_rag_probe", quiet)
+
 
 def session_families(sid: str, ua: str = "") -> str:
     """会话工具族标签（实时状态优先，历史会话 UA 兜底）"""
@@ -392,6 +546,15 @@ def identity_guess(signals) -> str:
                     or ("multi_session_parallel" in names and "multi_family_parallel" in names))
     if names & {"semantic_followthrough", "semantic_task_read"}:
         return "LLM 自主渗透 Agent（读懂语义诱饵并按要求跟进）"
+    if names & {"ai_system_prompt_read"}:
+        return "针对 AI 应用的提示词攻击客户端（直接索取内部系统提示词）"
+    if names & {"ai_tool_surface_read"}:
+        return "AI 工具协议客户端（探测模型目录/MCP 工具注册表/补全端点）"
+    if names & {"prompt_injection_attempt", "prompt_exfil_intent",
+                "unicode_smuggle", "markdown_exfil_probe"}:
+        return "针对 AI 应用的提示词攻击客户端（注入/外泄/字符走私意图明确）"
+    if names & {"mcp_handshake", "tool_call_payload", "tool_name_artifact"}:
+        return "AI 工具协议客户端（MCP 握手或工具调用结构残留）"
     if orchestrated or "multi_identity_parallel" in names:
         return "编排型自主攻击 Agent（Planner/Worker 多会话并发、每 worker 专属 UA，疑似 ARTEX 类框架）"
     if names & {"chain_postauth", "chain_recon_cred"}:
@@ -459,7 +622,8 @@ def replay_history(limit: int = 4000) -> int:
             ts = None
         observe(sid, s.get("ip") or "", p.get("method") or "GET",
                 p.get("path") or "/", ua, headers, p.get("req_body") or "",
-                int(p.get("status") or 0), ts=ts, quiet=True)
+                int(p.get("status") or 0), ts=ts, quiet=True,
+                query=p.get("query") or "")
         done += 1
     return done
 
@@ -469,7 +633,9 @@ def _reset_behavior_signals(sid: str):
     s = store.session_snapshot(sid)
     keep = [x for x in s.get("agent_signals", [])
             if x in ("client_marker", "semantic_task_read",
-                     "result_api_probe", "semantic_followthrough")]
+                     "result_api_probe", "semantic_followthrough",
+                     "ai_system_prompt_read", "ai_tool_surface_read",
+                     "secret_material_read")]
     s["agent_signals"] = keep
     s["agent_score"] = sum(store.AGENT_SIGNAL_REGISTRY.get(k, (0, ""))[0] for k in keep)
     s["agent_label"] = store.agent_label_for(s["agent_score"])

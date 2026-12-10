@@ -89,6 +89,22 @@ body {
     font-size: 12.5px;
 }
 
+/* 反杀模式：命令回传输出块 */
+.ck-out {
+    font-family: var(--mono);
+    font-size: 12px;
+    line-height: 1.6;
+    white-space: pre-wrap;
+    word-break: break-all;
+    max-height: 220px;
+    overflow: auto;
+    min-width: 180px;
+    background: var(--bg-hover);
+    border-radius: var(--r-sm);
+    padding: 6px 8px;
+    color: var(--text-2);
+}
+
 .muted {
     color: var(--text-3);
 }
@@ -188,6 +204,7 @@ a {
     font-size: 15px;
     font-weight: 600;
     min-width: 0;
+    flex: none;
 }
 
 .header-sub {
@@ -197,7 +214,10 @@ a {
     white-space: nowrap;
     overflow: hidden;
     text-overflow: ellipsis;
-    max-width: 380px;
+    flex: 1;
+    min-width: 0;
+    max-width: 420px;
+    direction: ltr;
 }
 
 .header-actions {
@@ -263,10 +283,6 @@ a {
 .hbtn svg {
     width: 17px;
     height: 17px;
-}
-
-.hbtn.spin svg {
-    animation: rotate 1s linear infinite;
 }
 
 
@@ -406,6 +422,7 @@ a {
 .content {
     flex: 1;
     overflow-y: auto;
+    overflow-x: hidden;
     padding: 20px 24px 48px;
     min-width: 0;
 }
@@ -489,9 +506,13 @@ a {
 
 .two-col {
     display: grid;
-    grid-template-columns: 1fr 1fr;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
     gap: 16px;
     align-items: start;
+}
+
+.two-col > * {
+    min-width: 0;
 }
 
 
@@ -594,6 +615,152 @@ a {
 
 .tbl-wrap {
     overflow-x: auto;
+}
+
+/* 会话表：窄列自适应，允许换行，避免出现横向滚动条与截断 */
+.ck-tbl,
+.c2-tbl {
+    min-width: 0;
+    table-layout: auto;
+}
+
+.ck-tbl th,
+.ck-tbl td,
+.c2-tbl th,
+.c2-tbl td {
+    padding: 10px 10px;
+}
+
+.ck-tbl td,
+.c2-tbl td {
+    white-space: normal;
+    word-break: break-all;
+    line-height: 1.5;
+}
+
+.ck-tbl td.mono,
+.c2-tbl td.mono {
+    font-size: 12px;
+}
+
+.ck-tbl th,
+.c2-tbl th {
+    white-space: nowrap;
+}
+
+@media (max-width: 1280px) {
+    .ck-grid {
+        grid-template-columns: 1fr;
+    }
+}
+
+/* ---------------- C2 命令控制台 ---------------- */
+
+.c2-out {
+    background: var(--bg-hover);
+    border-radius: var(--r-sm);
+    padding: 10px 12px;
+    max-height: 460px;
+    overflow-y: auto;
+}
+
+/* 终端区内部不再二次滚动，避免嵌套滚动条把长输出截断 */
+.c2-out .ck-out {
+    max-height: none;
+    overflow: visible;
+    background: transparent;
+    border-radius: 0;
+    padding: 0;
+    color: var(--text);
+}
+
+.c2-block {
+    margin-bottom: 12px;
+}
+
+.c2-block:last-child {
+    margin-bottom: 0;
+}
+
+.c2-cmd {
+    color: var(--text);
+    font-size: 12.5px;
+    margin-bottom: 4px;
+    word-break: break-all;
+}
+
+.c2-prompt {
+    color: var(--primary);
+    font-weight: 700;
+    margin-right: 4px;
+}
+
+.c2-wait {
+    font-size: 12px;
+    color: var(--text-3);
+    display: flex;
+    align-items: center;
+    gap: 6px;
+}
+
+.c2-meta {
+    font-size: 11.5px;
+    color: var(--text-3);
+    margin-top: 4px;
+}
+
+.c2-grid {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1.25fr);
+}
+
+/* 会话表：窄列自适应，允许换行，避免出现横向滚动条与截断 */
+.c2-tbl {
+    min-width: 0;
+    table-layout: auto;
+}
+
+.c2-tbl th,
+.c2-tbl td {
+    padding: 10px 10px;
+}
+
+.c2-tbl td {
+    white-space: normal;
+    word-break: break-all;
+    line-height: 1.5;
+}
+
+.c2-tbl td.mono {
+    font-size: 12px;
+}
+
+.c2-tbl th {
+    white-space: nowrap;
+}
+
+/* 会话表"操作"列：删除按钮 */
+.c2-op-col {
+    width: 44px;
+    text-align: right;
+}
+
+.c2-op-col .x {
+    width: 22px;
+    height: 22px;
+    border-radius: 5px;
+    border: 1px solid var(--border);
+    background: transparent;
+    color: var(--text-3);
+    cursor: pointer;
+    font-size: 14px;
+    line-height: 1;
+    transition: background .12s, color .12s, border-color .12s;
+}
+
+.c2-op-col .x:hover {
+    background: var(--error-bg);
+    color: var(--error);
+    border-color: var(--error);
 }
 
 .tbl {
@@ -770,11 +937,18 @@ a {
     padding: 0 6px;
     height: 26px;
     box-shadow: none;
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
 }
 
 .btn-text:hover:not(:disabled) {
     background: var(--bg-hover);
     border: 0;
+}
+
+.btn-text:disabled {
+    cursor: not-allowed;
 }
 
 .btn-text.danger {
@@ -788,15 +962,36 @@ a {
 .btn svg {
     width: 14px;
     height: 14px;
+    flex: none;
 }
 
-.spin>svg {
+/* ---------------- 旋转加载指示器 ----------------
+   统一由 <spinner> 组件渲染（svg 自身带 .spin）：
+   以 view-box 为参考系，transform-origin 取 viewBox 中心，
+   保证圆弧严格绕圆心旋转、不出现漂移。 */
+svg.spin {
+    width: 14px;
+    height: 14px;
+    display: inline-block;
+    flex: none;
+    vertical-align: -2px;
     animation: rotate 1s linear infinite;
+    transform-box: view-box;
+    transform-origin: 50% 50%;
 }
 
 @keyframes rotate {
     to {
         transform: rotate(360deg);
+    }
+}
+
+/* 降低动效偏好：停止旋转，保留静态弧线 + 文案提示 */
+@media (prefers-reduced-motion: reduce) {
+
+    svg.spin {
+        animation: none;
+        opacity: .55;
     }
 }
 
